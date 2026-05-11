@@ -3,21 +3,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.core.database import get_db
-from app.core.deps import get_current_user
-from app.models.bot import Bot
+from app.core.deps import get_current_user, get_bot_or_404
 from app.models.button import BotButton
 from app.models.user import User
 from app.schemas.button import ButtonCreate, ButtonUpdate, ButtonOut
 
 router = APIRouter()
-
-
-async def _get_bot(bot_id: int, user_id: int, db: AsyncSession) -> Bot:
-    result = await db.execute(select(Bot).where(Bot.id == bot_id))
-    bot = result.scalar_one_or_none()
-    if not bot or bot.user_id != user_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bot not found")
-    return bot
 
 
 @router.get("/bots/{bot_id}/buttons", response_model=list[ButtonOut])
@@ -26,7 +17,7 @@ async def list_buttons(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    await _get_bot(bot_id, current_user.id, db)
+    await get_bot_or_404(bot_id, current_user.id, db)
     result = await db.execute(
         select(BotButton)
         .where(BotButton.bot_id == bot_id)
@@ -42,7 +33,7 @@ async def create_button(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    await _get_bot(bot_id, current_user.id, db)
+    await get_bot_or_404(bot_id, current_user.id, db)
     button = BotButton(**data.model_dump(), bot_id=bot_id)
     db.add(button)
     await db.commit()
@@ -61,7 +52,7 @@ async def update_button(
     button = result.scalar_one_or_none()
     if not button:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Button not found")
-    await _get_bot(button.bot_id, current_user.id, db)
+    await get_bot_or_404(button.bot_id, current_user.id, db)
 
     for field, value in data.model_dump(exclude_none=True).items():
         setattr(button, field, value)
@@ -81,6 +72,6 @@ async def delete_button(
     button = result.scalar_one_or_none()
     if not button:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Button not found")
-    await _get_bot(button.bot_id, current_user.id, db)
+    await get_bot_or_404(button.bot_id, current_user.id, db)
     await db.delete(button)
     await db.commit()

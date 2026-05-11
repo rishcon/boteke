@@ -1,6 +1,5 @@
 import asyncio
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,40 +14,9 @@ from app.models.form import Form
 from app.models.lead import Lead
 from app.models.scenario import BotScenario
 from app.models.session import BotSession
+from app.services.telegram import answer_callback, send_document, send_message, send_photo
 
 router = APIRouter()
-
-
-async def _telegram_post(token: str, method: str, payload: dict):
-    async with httpx.AsyncClient() as client:
-        await client.post(f"https://api.telegram.org/bot{token}/{method}", json=payload)
-
-
-async def _send_message(token: str, chat_id: int, text: str, reply_markup: dict | None = None):
-    payload = {"chat_id": chat_id, "text": text or " ", "parse_mode": "HTML"}
-    if reply_markup:
-        payload["reply_markup"] = reply_markup
-    await _telegram_post(token, "sendMessage", payload)
-
-
-async def _send_photo(token: str, chat_id: int, photo: str, caption: str | None = None, reply_markup: dict | None = None):
-    payload = {"chat_id": chat_id, "photo": photo, "parse_mode": "HTML"}
-    if caption:
-        payload["caption"] = caption
-    if reply_markup:
-        payload["reply_markup"] = reply_markup
-    await _telegram_post(token, "sendPhoto", payload)
-
-
-async def _send_document(token: str, chat_id: int, document: str, caption: str | None = None):
-    payload = {"chat_id": chat_id, "document": document, "parse_mode": "HTML"}
-    if caption:
-        payload["caption"] = caption
-    await _telegram_post(token, "sendDocument", payload)
-
-
-async def _answer_callback(token: str, callback_query_id: str):
-    await _telegram_post(token, "answerCallbackQuery", {"callback_query_id": callback_query_id})
 
 
 async def _get_session(bot_id: int, telegram_user_id: int, db: AsyncSession) -> BotSession:
@@ -167,7 +135,7 @@ async def _notify_admins(token: str, bot: Bot, form: Form, lead: Lead, db: Async
         f"{answers_text}"
     )
     for admin in admins:
-        await _send_message(token, admin.telegram_user_id, notification)
+        await send_message(token, admin.telegram_user_id, notification)
 
 
 async def _run_graph(
@@ -205,23 +173,23 @@ async def _run_graph(
             continue
 
         if node_type == "text":
-            await _send_message(token, chat_id, str(data.get("text") or ""))
+            await send_message(token, chat_id, str(data.get("text") or ""))
             current_id = _first_target(outgoing, current_id)
             continue
 
         if node_type == "link":
             markup = {"inline_keyboard": [[{"text": data.get("button_text") or "Открыть", "url": str(data.get("url") or "")}]]}
-            await _send_message(token, chat_id, str(data.get("text") or "Откройте ссылку:"), markup)
+            await send_message(token, chat_id, str(data.get("text") or "Откройте ссылку:"), markup)
             current_id = _first_target(outgoing, current_id)
             continue
 
         if node_type == "photo":
-            await _send_photo(token, chat_id, str(data.get("url") or ""), str(data.get("caption") or "") or None)
+            await send_photo(token, chat_id, str(data.get("url") or ""), str(data.get("caption") or "") or None)
             current_id = _first_target(outgoing, current_id)
             continue
 
         if node_type == "file":
-            await _send_document(token, chat_id, str(data.get("url") or ""), str(data.get("caption") or "") or None)
+            await send_document(token, chat_id, str(data.get("url") or ""), str(data.get("caption") or "") or None)
             current_id = _first_target(outgoing, current_id)
             continue
 
@@ -233,9 +201,9 @@ async def _run_graph(
             node_edges = outgoing.get(current_id) or []
             markup = _menu_keyboard(node_edges)
             if data.get("image_url"):
-                await _send_photo(token, chat_id, str(data.get("image_url")), caption, markup)
+                await send_photo(token, chat_id, str(data.get("image_url")), caption, markup)
             else:
-                await _send_message(token, chat_id, caption, markup)
+                await send_message(token, chat_id, caption, markup)
             if node_edges:
                 session.current_node_id = current_id
                 await db.commit()
@@ -256,14 +224,14 @@ async def _run_graph(
 
         if node_type in {"buttons", "menu"}:
             node_edges = outgoing.get(current_id) or []
-            await _send_message(token, chat_id, str(data.get("text") or data.get("title") or "Выберите действие:"), _menu_keyboard(node_edges))
+            await send_message(token, chat_id, str(data.get("text") or data.get("title") or "Выберите действие:"), _menu_keyboard(node_edges))
             session.current_node_id = current_id
             await db.commit()
             return
 
         if node_type == "reply_keyboard":
             node_edges = outgoing.get(current_id) or []
-            await _send_message(
+            await send_message(
                 token,
                 chat_id,
                 str(data.get("text") or data.get("title") or "Выберите действие:"),
@@ -279,7 +247,7 @@ async def _run_graph(
             )
             form = form_result.scalar_one_or_none()
             if not form or not form.questions:
-                await _send_message(token, chat_id, "Форма не настроена.")
+                await send_message(token, chat_id, "Форма не настроена.")
                 return
             questions = sorted(form.questions, key=lambda q: q.sort_order)
             session.current_node_id = current_id
@@ -288,8 +256,8 @@ async def _run_graph(
             session.answers_json = {}
             await db.commit()
             if form.intro_message:
-                await _send_message(token, chat_id, form.intro_message)
-            await _send_message(token, chat_id, questions[0].question_text)
+                await send_message(token, chat_id, form.intro_message)
+            await send_message(token, chat_id, questions[0].question_text)
             return
 
         if node_type == "end":
@@ -335,7 +303,7 @@ async def _complete_graph_form(
     await db.commit()
 
     if session.current_step < len(questions):
-        await _send_message(token, chat_id, questions[session.current_step].question_text)
+        await send_message(token, chat_id, questions[session.current_step].question_text)
         return True
 
     lead = Lead(
@@ -351,7 +319,7 @@ async def _complete_graph_form(
     await db.commit()
     await db.refresh(lead)
     await _notify_admins(token, bot, form, lead, db)
-    await _send_message(token, chat_id, form.success_message)
+    await send_message(token, chat_id, form.success_message)
 
     finished_node_id = session.current_node_id
     session.current_form_id = None
@@ -375,7 +343,7 @@ async def _send_main_menu(token: str, chat_id: int, bot: Bot, db: AsyncSession):
     )
     buttons = result.scalars().all()
     keyboard = [[{"text": btn.text, "callback_data": f"btn:{btn.id}"}] for btn in buttons]
-    await _send_message(token, chat_id, bot.welcome_text or "Добро пожаловать! Выберите действие:", {"inline_keyboard": keyboard} if keyboard else None)
+    await send_message(token, chat_id, bot.welcome_text or "Добро пожаловать! Выберите действие:", {"inline_keyboard": keyboard} if keyboard else None)
 
 
 async def _handle_admin_command(token: str, chat_id: int, tg_user: dict, text: str, bot: Bot, db: AsyncSession) -> bool:
@@ -391,13 +359,13 @@ async def _handle_admin_command(token: str, chat_id: int, tg_user: dict, text: s
     )
     code_obj = code_result.scalar_one_or_none()
     if not code_obj:
-        await _send_message(token, chat_id, "Код неверный или уже использован.")
+        await send_message(token, chat_id, "Код неверный или уже использован.")
         return True
 
     code_obj.is_used = True
     db.add(BotAdmin(bot_id=bot.id, telegram_user_id=tg_user["id"], name=tg_user.get("first_name")))
     await db.commit()
-    await _send_message(token, chat_id, "Вы подключены как администратор. Теперь вы будете получать уведомления о новых заявках.")
+    await send_message(token, chat_id, "Вы подключены как администратор. Теперь вы будете получать уведомления о новых заявках.")
     return True
 
 
@@ -411,9 +379,9 @@ async def _handle_legacy_callback(token: str, chat_id: int, tg_user: dict, data:
         return
 
     if button.action_type == "show_text" and button.content:
-        await _send_message(token, chat_id, button.content)
+        await send_message(token, chat_id, button.content)
     elif button.action_type == "open_url" and button.url:
-        await _send_message(token, chat_id, "Нажмите кнопку:", {"inline_keyboard": [[{"text": "Открыть ссылку", "url": button.url}]]})
+        await send_message(token, chat_id, "Нажмите кнопку:", {"inline_keyboard": [[{"text": "Открыть ссылку", "url": button.url}]]})
     elif button.action_type == "back_to_menu":
         await _send_main_menu(token, chat_id, bot, db)
 
@@ -434,7 +402,7 @@ async def handle_webhook(secret: str, request: Request, db: AsyncSession = Depen
         chat_id = cq["message"]["chat"]["id"]
         tg_user = cq["from"]
         data = cq.get("data", "")
-        await _answer_callback(token, cq["id"])
+        await answer_callback(token, cq["id"])
         if graph and data.startswith("graph:"):
             nodes, edges = graph
             _, _, edge_by_id = _graph_maps(nodes, edges)
@@ -483,13 +451,13 @@ async def handle_webhook(secret: str, request: Request, db: AsyncSession = Depen
             if target:
                 await _run_graph(token, chat_id, tg_user, bot, db, session, nodes, edges, target)
                 return {"ok": True}
-            await _send_message(token, chat_id, "Выберите одну из кнопок нижнего меню.")
+            await send_message(token, chat_id, "Выберите одну из кнопок нижнего меню.")
             return {"ok": True}
         if await _complete_graph_form(token, chat_id, tg_user, bot, db, session, text, nodes, edges):
             return {"ok": True}
 
     if graph:
-        await _send_message(token, chat_id, "Нажмите /start, чтобы открыть меню.")
+        await send_message(token, chat_id, "Нажмите /start, чтобы открыть меню.")
     else:
         await _send_main_menu(token, chat_id, bot, db)
     return {"ok": True}

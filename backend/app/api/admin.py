@@ -1,7 +1,6 @@
-import random
-import string
+import secrets
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 
@@ -18,8 +17,8 @@ router = APIRouter()
 bot_router = APIRouter()
 
 
-def _generate_code(length: int = 6) -> str:
-    return "".join(random.choices(string.digits, k=length))
+def _generate_code() -> str:
+    return secrets.token_hex(4).upper()
 
 
 # --- Admin notification connect (mounted under /bots prefix) ---
@@ -34,15 +33,10 @@ async def generate_admin_code(
     result = await db.execute(select(Bot).where(Bot.id == bot_id, Bot.user_id == current_user.id))
     bot = result.scalar_one_or_none()
     if not bot:
-        from fastapi import HTTPException, status
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bot not found")
 
     code = _generate_code()
-    # Ensure uniqueness
-    while True:
-        exists = await db.execute(select(AdminConnectCode).where(AdminConnectCode.code == code, AdminConnectCode.is_used == False))
-        if not exists.scalar_one_or_none():
-            break
+    while await db.scalar(select(AdminConnectCode).where(AdminConnectCode.code == code, AdminConnectCode.is_used == False)):
         code = _generate_code()
 
     connect_code = AdminConnectCode(bot_id=bot_id, code=code)
@@ -75,8 +69,7 @@ async def block_user(
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
     if not user:
-        from fastapi import HTTPException, status
-        raise HTTPException(status_code=404, detail="User not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     user.is_active = False
     await db.commit()
     return {"message": f"User {user.email} blocked"}

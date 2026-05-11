@@ -1,11 +1,14 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel
+
+QuestionType = Literal["text", "choice"]
 
 
 class QuestionCreate(BaseModel):
     question_text: str
-    question_type: str = "text"
+    question_type: QuestionType = "text"
     options_json: list[str] | None = None
     required: bool = True
     sort_order: int = 0
@@ -13,7 +16,7 @@ class QuestionCreate(BaseModel):
 
 class QuestionUpdate(BaseModel):
     question_text: str | None = None
-    question_type: str | None = None
+    question_type: QuestionType | None = None
     options_json: list[str] | None = None
     required: bool | None = None
     sort_order: int | None = None
@@ -23,7 +26,7 @@ class QuestionOut(BaseModel):
     id: int
     form_id: int
     question_text: str
-    question_type: str
+    question_type: QuestionType
     options_json: list[str] | None
     required: bool
     sort_order: int

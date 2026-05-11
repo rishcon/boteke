@@ -3,12 +3,13 @@ from fastapi.middleware.cors import CORSMiddleware
 
 import app.models  # noqa: F401 — ensures all models are loaded before routers
 from app.api import auth, bots, buttons, forms, leads, webhook, admin, scenarios
+from app.core.config import settings
 
 app = FastAPI(title="Boteke API", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_origins=settings.CORS_ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

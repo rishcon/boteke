@@ -4,21 +4,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
-from app.core.deps import get_current_user
-from app.models.bot import Bot
+from app.core.deps import get_current_user, get_bot_or_404
 from app.models.form import Form, FormQuestion
 from app.models.user import User
 from app.schemas.form import FormCreate, FormUpdate, FormOut, QuestionCreate, QuestionUpdate, QuestionOut
 
 router = APIRouter()
-
-
-async def _get_bot(bot_id: int, user_id: int, db: AsyncSession) -> Bot:
-    result = await db.execute(select(Bot).where(Bot.id == bot_id))
-    bot = result.scalar_one_or_none()
-    if not bot or bot.user_id != user_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bot not found")
-    return bot
 
 
 async def _get_form(form_id: int, user_id: int, db: AsyncSession) -> Form:
@@ -28,7 +19,7 @@ async def _get_form(form_id: int, user_id: int, db: AsyncSession) -> Form:
     form = result.scalar_one_or_none()
     if not form:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Form not found")
-    await _get_bot(form.bot_id, user_id, db)
+    await get_bot_or_404(form.bot_id, user_id, db)
     return form
 
 
@@ -38,7 +29,7 @@ async def list_forms(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    await _get_bot(bot_id, current_user.id, db)
+    await get_bot_or_404(bot_id, current_user.id, db)
     result = await db.execute(
         select(Form).options(selectinload(Form.questions)).where(Form.bot_id == bot_id)
     )
@@ -52,7 +43,7 @@ async def create_form(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    await _get_bot(bot_id, current_user.id, db)
+    await get_bot_or_404(bot_id, current_user.id, db)
     form = Form(**data.model_dump(), bot_id=bot_id)
     db.add(form)
     await db.commit()

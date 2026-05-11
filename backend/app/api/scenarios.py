@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
-from app.core.deps import get_current_user
+from app.core.deps import get_current_user, get_bot_or_404
 from app.models.bot import Bot
 from app.models.button import BotButton
 from app.models.form import Form
@@ -42,14 +42,6 @@ def _scenario_out(scenario: BotScenario) -> ScenarioOut:
         published_at=scenario.published_at,
         updated_at=scenario.updated_at,
     )
-
-
-async def _get_bot(bot_id: int, user_id: int, db: AsyncSession) -> Bot:
-    result = await db.execute(select(Bot).where(Bot.id == bot_id))
-    bot = result.scalar_one_or_none()
-    if not bot or bot.user_id != user_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bot not found")
-    return bot
 
 
 async def _legacy_to_graph(bot: Bot, db: AsyncSession) -> tuple[list[dict], list[dict], dict]:
@@ -194,7 +186,7 @@ async def get_scenario(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    bot = await _get_bot(bot_id, current_user.id, db)
+    bot = await get_bot_or_404(bot_id, current_user.id, db)
     return _scenario_out(await _get_or_create_scenario(bot, db))
 
 
@@ -205,7 +197,7 @@ async def save_scenario(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    bot = await _get_bot(bot_id, current_user.id, db)
+    bot = await get_bot_or_404(bot_id, current_user.id, db)
     scenario = await _get_or_create_scenario(bot, db)
     scenario.draft_nodes_json = data.nodes
     scenario.draft_edges_json = data.edges
@@ -222,7 +214,7 @@ async def publish_scenario(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    bot = await _get_bot(bot_id, current_user.id, db)
+    bot = await get_bot_or_404(bot_id, current_user.id, db)
     scenario = await _get_or_create_scenario(bot, db)
     forms_result = await db.execute(select(Form.id).where(Form.bot_id == bot.id))
     errors = validate_graph(scenario.draft_nodes_json or [], scenario.draft_edges_json or [], set(forms_result.scalars().all()))

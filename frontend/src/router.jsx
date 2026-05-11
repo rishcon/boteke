@@ -6,9 +6,6 @@ import LoginPage     from './pages/LoginPage'
 import RegisterPage  from './pages/RegisterPage'
 import DashboardPage from './pages/DashboardPage'
 import BuilderPage   from './pages/BuilderPage'
-import LeadsPage     from './pages/LeadsPage'
-import ConnectPage   from './pages/ConnectPage'
-import SettingsPage  from './pages/SettingsPage'
 import AppLayout     from './components/layout/AppLayout'
 import BotLayout     from './components/layout/BotLayout'
 
@@ -48,11 +45,11 @@ export const router = createBrowserRouter([
     path: '/bots/:id',
     element: <RequireAuth><BotLayout /></RequireAuth>,
     children: [
-      { index: true, element: <Navigate to="builder" replace /> },
-      { path: 'builder',  element: <BuilderPage /> },
-      { path: 'leads',    element: <LeadsPage /> },
-      { path: 'connect',  element: <ConnectPage /> },
-      { path: 'settings', element: <SettingsPage /> },
+      { index: true,       element: <Navigate to="builder" replace /> },
+      { path: 'builder',   element: <BuilderPage /> },
+      { path: 'leads',     element: <Navigate to="../builder?panel=leads" relative="path" replace /> },
+      { path: 'connect',   element: <Navigate to="../builder?panel=connect" relative="path" replace /> },
+      { path: 'settings',  element: <Navigate to="../builder?panel=settings" relative="path" replace /> },
     ],
   },
   {

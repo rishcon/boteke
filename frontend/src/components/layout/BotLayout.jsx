@@ -1,35 +1,19 @@
 import { NavLink, Outlet, useParams, useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { getBot } from '../../api/bots'
-
-// ─── Icons ───────────────────────────────────────────────────────────────────
-
-function Ico({ size = 16, children }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
-      stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-      {children}
-    </svg>
-  )
-}
-
-const IcoBack     = (p) => <Ico {...p}><polyline points="15 18 9 12 15 6"/></Ico>
-const IcoBuilder  = (p) => <Ico {...p}><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></Ico>
-const IcoLeads    = (p) => <Ico {...p}><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></Ico>
-const IcoConnect  = (p) => <Ico {...p}><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></Ico>
-const IcoSettings = (p) => <Ico {...p}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></Ico>
+import { IcoBack, IcoBuilder, IcoLeads, IcoConnect, IcoSettings } from '../ui/Icon'
 
 // ─── Avatar helpers ───────────────────────────────────────────────────────────
 
-const PALETTE = [
-  '#3b5bdb','#7048e8','#0ca678','#e67700','#c2255c','#1098ad',
-]
+const PALETTE = ['#3b5bdb', '#7048e8', '#0ca678', '#e67700', '#c2255c', '#1098ad']
+
 function avatarBg(name) {
   const safeName = String(name || 'Boteke')
   let h = 0
   for (let i = 0; i < safeName.length; i++) h = safeName.charCodeAt(i) + ((h << 5) - h)
   return PALETTE[Math.abs(h) % PALETTE.length]
 }
+
 function initials(name) {
   return String(name || 'B').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase()
 }

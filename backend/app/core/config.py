@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     FERNET_KEY: str
     APP_URL: str = "http://localhost:8000"
     ENVIRONMENT: str = "development"
+    CORS_ALLOWED_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]
 
     model_config = {"env_file": str(ENV_FILE), "extra": "ignore"}
 

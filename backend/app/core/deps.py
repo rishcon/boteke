@@ -9,6 +9,15 @@ from app.core.security import decode_access_token
 bearer_scheme = HTTPBearer()
 
 
+async def get_bot_or_404(bot_id: int, user_id: int, db: AsyncSession):
+    from app.models.bot import Bot
+    result = await db.execute(select(Bot).where(Bot.id == bot_id))
+    bot = result.scalar_one_or_none()
+    if not bot or bot.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bot not found")
+    return bot
+
+
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),

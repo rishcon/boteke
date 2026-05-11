@@ -1,12 +1,13 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
-LEAD_STATUSES = {"new", "in_progress", "completed", "cancelled"}
+LeadStatus = Literal["new", "in_progress", "completed", "cancelled"]
 
 
 class LeadStatusUpdate(BaseModel):
-    status: str
+    status: LeadStatus
     comment: str | None = None
 
 
@@ -18,7 +19,7 @@ class LeadOut(BaseModel):
     telegram_username: str | None
     telegram_first_name: str | None
     answers_json: dict
-    status: str
+    status: LeadStatus
     comment: str | None
     created_at: datetime
 

@@ -24,10 +24,77 @@
   from { opacity: 0; }
   to   { opacity: 1; }
 }
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(20px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes modalIn {
+  from { opacity: 0; transform: scale(0.94) translateY(12px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes builderSlideLeft {
+  from { opacity: 0; transform: translateX(-18px) scale(0.98); }
+  to   { opacity: 1; transform: translateX(0) scale(1); }
+}
+@keyframes builderSlideRight {
+  from { opacity: 0; transform: translateX(18px) scale(0.98); }
+  to   { opacity: 1; transform: translateX(0) scale(1); }
+}
+@keyframes builderToastIn {
+  from { opacity: 0; transform: translateY(-10px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes builderModalIn {
+  from { opacity: 0; transform: translateY(16px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes pulseDot {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.5); }
+  60% { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0); }
+}
+@keyframes shimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
 
 .animate-fade-up    { animation: fadeUp    0.75s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .animate-slide-right{ animation: slideRight 0.9s  cubic-bezier(0.22, 1, 0.36, 1) both; }
 .animate-fade-in    { animation: fadeIn    0.8s  ease both; }
+.card-animate       { animation: cardIn    0.5s  cubic-bezier(0.22, 1, 0.36, 1) both; }
+.modal-animate      { animation: modalIn   0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.status-pulse       { animation: pulseDot  2.2s  ease-in-out infinite; }
+
+.bot-card {
+  box-shadow: 0 1px 4px rgba(0,0,0,0.05), 0 2px 8px rgba(0,0,0,0.04);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bot-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 16px 40px rgba(0,0,0,0.10), 0 6px 16px rgba(0,0,0,0.06);
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #f0f0f0 25%, #e8e8e8 50%, #f0f0f0 75%);
+  background-size: 800px 100%;
+  animation: shimmer 1.4s infinite;
+  border-radius: 12px;
+}
+
+.dark-nav-item {
+  transition: background 0.13s ease, color 0.13s ease;
+}
+.dark-nav-item:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.builder-tab {
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.action-opt {
+  transition: background 0.13s, border-color 0.13s, color 0.13s;
+}
 
 @layer components {
   .btn-primary {
@@ -43,4 +110,71 @@
   .card {
     @apply bg-white rounded-2xl border border-slate-100 shadow-sm;
   }
+  .builder-input {
+    @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none transition-all duration-200 placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100;
+  }
+  .builder-label {
+    @apply text-[11px] font-bold uppercase tracking-wide text-slate-400;
+  }
+  .builder-danger {
+    @apply inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600 transition-all duration-200 hover:-translate-y-0.5 hover:bg-red-100;
+  }
+  .builder-icon-btn {
+    @apply inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 disabled:hover:shadow-none;
+  }
+  .builder-top-btn {
+    @apply inline-flex h-9 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-600 transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-md;
+  }
+  .builder-publish {
+    @apply inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-xl hover:shadow-blue-600/25;
+  }
+  .builder-drawer-tab {
+    @apply absolute left-0 top-1/2 z-40 flex -translate-y-1/2 flex-col items-center gap-2 rounded-r-2xl border border-l-0 border-slate-200 bg-white/95 px-2.5 py-4 text-blue-600 shadow-xl shadow-slate-900/10 backdrop-blur-xl transition-all duration-300 ease-out hover:bg-blue-50 hover:shadow-2xl;
+  }
+}
+
+.builder-toast {
+  animation: builderToastIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.builder-validation {
+  animation: builderSlideLeft 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.builder-inspector-panel {
+  animation: builderSlideRight 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.builder-modal-panel {
+  animation: builderModalIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.builder-flow {
+  background:
+    radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.28) 1px, transparent 0),
+    linear-gradient(180deg, #f8fbff 0%, #f4f7fb 100%);
+  background-size: 22px 22px, 100% 100%;
+}
+
+.builder-flow .react-flow__edge-textbg {
+  fill: rgba(255, 255, 255, 0.92);
+}
+
+.builder-flow .react-flow__edge-text {
+  fill: #334155;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.builder-flow .react-flow__controls {
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+}
+
+.builder-flow .react-flow__minimap {
+  border: 1px solid #dbe4ef;
+  border-radius: 18px;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.08);
 }

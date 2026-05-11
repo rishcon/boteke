@@ -6,8 +6,9 @@ from app.models.form import Form, FormQuestion
 from app.models.session import BotSession
 from app.models.lead import Lead
 from app.models.admin import BotAdmin, AdminConnectCode
+from app.models.scenario import BotScenario
 
 __all__ = [
     "User", "Bot", "BotButton", "Form", "FormQuestion",
-    "BotSession", "Lead", "BotAdmin", "AdminConnectCode",
+    "BotSession", "Lead", "BotAdmin", "AdminConnectCode", "BotScenario",
 ]

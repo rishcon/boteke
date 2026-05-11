@@ -28,3 +28,4 @@ class Bot(Base):
     leads: Mapped[list["Lead"]] = relationship("Lead", back_populates="bot", cascade="all, delete-orphan")
     sessions: Mapped[list["BotSession"]] = relationship("BotSession", back_populates="bot", cascade="all, delete-orphan")
     admins: Mapped[list["BotAdmin"]] = relationship("BotAdmin", back_populates="bot", cascade="all, delete-orphan")
+    scenario: Mapped["BotScenario | None"] = relationship("BotScenario", back_populates="bot", cascade="all, delete-orphan")

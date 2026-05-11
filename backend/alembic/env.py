@@ -18,7 +18,7 @@ from app.core.config import settings
 from app.core.database import Base
 
 # Import all models so Alembic can detect them
-from app.models import user, bot, button, form, session, lead, admin as admin_model  # noqa
+from app.models import user, bot, button, form, session, lead, admin as admin_model, scenario  # noqa
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)

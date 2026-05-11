@@ -109,8 +109,12 @@ async def connect_bot(
             f"https://api.telegram.org/bot{data.token}/setWebhook",
             json={"url": webhook_url},
         )
-        if not wh_resp.json().get("ok"):
-            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to set webhook")
+        webhook_result = wh_resp.json()
+        if not webhook_result.get("ok"):
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=webhook_result.get("description") or "Failed to set webhook",
+            )
 
     bot.telegram_token_encrypted = encrypt_token(data.token)
     bot.telegram_username = tg_bot_info.get("username")

@@ -19,6 +19,7 @@ export function defaultData(type, forms = []) {
     card:           { title: 'Карточка услуги', text: 'Описание услуги или товара.', price: '', image_url: '' },
     delay:          { title: 'Пауза', seconds: 2 },
     condition:      { title: 'Условие', text: 'Переход зависит от последнего ответа формы.' },
+    jump:           { title: 'Переход', target_node_id: '' },
     end:            { title: 'Финал' },
   }
   return map[type] || map.text
@@ -62,6 +63,14 @@ export function validateScenario(nodes, edges) {
     if (!outgoing.has(e.source)) outgoing.set(e.source, [])
     outgoing.get(e.source).push(e)
   })
+  // Include jump targets as virtual edges for reachability
+  nodes.forEach(n => {
+    if (n.type === 'jump' && n.data?.target_node_id) {
+      const list = outgoing.get(n.id) || []
+      list.push({ source: n.id, target: n.data.target_node_id })
+      outgoing.set(n.id, list)
+    }
+  })
 
   if (starts.length !== 1) errors.push('В сценарии должен быть ровно один блок Старт.')
   if (starts[0]) {
@@ -96,6 +105,8 @@ export function validateScenario(nodes, edges) {
       errors.push('У медиа-блоков должна быть корректная ссылка на файл.')
     if (node.type === 'condition' && nodeEdges.length < 2)
       errors.push('У условия должно быть минимум два выхода.')
+    if (node.type === 'jump' && !node.data?.target_node_id)
+      errors.push("У блока 'Перейти к блоку' выберите целевой блок.")
   })
 
   return [...new Set(errors)]

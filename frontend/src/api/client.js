@@ -1,4 +1,5 @@
 import axios from 'axios'
+import useAuthStore from '../store/authStore'
 
 const client = axios.create({
   baseURL: '/api',
@@ -15,11 +16,8 @@ client.interceptors.response.use(
   (res) => res,
   (err) => {
     if (err.response?.status === 401) {
-      // Lazy import avoids circular dep; getState() works outside React
-      import('../store/authStore').then(({ default: useAuthStore }) => {
-        useAuthStore.getState().logout()
-        window.location.href = '/login'
-      })
+      useAuthStore.getState().logout()
+      window.location.href = '/login'
     }
     return Promise.reject(err)
   }

@@ -11,9 +11,15 @@ from app.models.form import Form
 from app.models.lead import Lead
 from app.models.scenario import BotScenario
 from app.models.session import BotSession
-from app.services.scenario_graph import condition_target, first_target, graph_maps, menu_keyboard, reply_keyboard
+from app.services.scenario_graph import condition_target, edge_label, first_target, graph_maps, menu_keyboard, reply_keyboard
 from app.services.telegram import send_document, send_message, send_photo
 from app.services.variables import answer_buckets, render_template
+
+
+GENERIC_CHOICE_LABELS = {
+    "далее", "назад", "вернуться", "главное меню", "меню", "записаться", "оставить заявку",
+    "faq", "частые вопросы", "контакты", "связаться", "подробнее", "открыть",
+}
 
 
 async def get_session(bot_id: int, telegram_user_id: int, db: AsyncSession) -> BotSession:
@@ -26,6 +32,25 @@ async def get_session(bot_id: int, telegram_user_id: int, db: AsyncSession) -> B
         db.add(session)
         await db.flush()
     return session
+
+
+def _remember_edge_choice(session: BotSession, label: str) -> None:
+    value = str(label or "").strip()
+    if not value or value.casefold() in GENERIC_CHOICE_LABELS:
+        return
+    answers, form_values = answer_buckets(session.answers_json or {})
+    answers = dict(answers)
+    form_values = dict(form_values)
+    answers.setdefault("Выбранный раздел", value)
+    form_values.setdefault("service", value)
+    session.answers_json = {"answers": answers, "form": form_values}
+
+
+async def remember_edge_choice(session: BotSession, edge: dict | None, db: AsyncSession) -> None:
+    if not edge:
+        return
+    _remember_edge_choice(session, edge_label(edge))
+    await db.commit()
 
 
 async def get_published_graph(bot_id: int, db: AsyncSession) -> tuple[list[dict], list[dict]] | None:
@@ -49,6 +74,16 @@ def _question_keyboard(question) -> dict | None:
         "resize_keyboard": True,
         "one_time_keyboard": True,
     }
+
+
+def _next_unanswered_index(questions: list, start_index: int, answers_json: dict) -> int | None:
+    _, form_values = answer_buckets(answers_json or {})
+    for index in range(max(start_index, 0), len(questions)):
+        key = questions[index].variable_key
+        if key and str(form_values.get(key) or "").strip():
+            continue
+        return index
+    return None
 
 
 def _validate_answer(question, text: str) -> str | None:
@@ -126,6 +161,12 @@ async def run_graph(
             welcome = str(render_template(data.get("welcome_text") or "", bot, tg_user, session.answers_json)).strip()
             if welcome:
                 await send_message(token, chat_id, welcome)
+            node_edges = outgoing.get(current_id) or []
+            if len(node_edges) > 1:
+                await send_message(token, chat_id, "Выберите раздел:", menu_keyboard(node_edges))
+                session.current_node_id = current_id
+                await db.commit()
+                return
             current_id = first_target(outgoing, current_id)
             continue
 
@@ -225,14 +266,24 @@ async def run_graph(
                 await send_message(token, chat_id, "Форма не настроена.")
                 return
             questions = sorted(form.questions, key=lambda q: q.sort_order)
+            answers, form_values = answer_buckets(session.answers_json or {})
             session.current_node_id = current_id
             session.current_form_id = form.id
             session.current_step = 0
-            session.answers_json = {"answers": {}, "form": {}}
+            session.answers_json = {"answers": dict(answers), "form": dict(form_values)}
             await db.commit()
             if form.intro_message:
                 await send_message(token, chat_id, render_template(form.intro_message, bot, tg_user, session.answers_json))
-            await send_message(token, chat_id, render_template(questions[0].question_text, bot, tg_user, session.answers_json), _question_keyboard(questions[0]))
+            next_index = _next_unanswered_index(questions, 0, session.answers_json)
+            if next_index is None:
+                session.current_form_id = None
+                session.current_step = 0
+                await db.commit()
+                current_id = first_target(outgoing, current_id)
+                continue
+            session.current_step = next_index
+            await db.commit()
+            await send_message(token, chat_id, render_template(questions[next_index].question_text, bot, tg_user, session.answers_json), _question_keyboard(questions[next_index]))
             return
 
         if node_type == "jump":
@@ -292,8 +343,11 @@ async def complete_graph_form(
     session.current_step += 1
     await db.commit()
 
-    if session.current_step < len(questions):
-        next_q = questions[session.current_step]
+    next_index = _next_unanswered_index(questions, session.current_step, session.answers_json)
+    if next_index is not None:
+        session.current_step = next_index
+        await db.commit()
+        next_q = questions[next_index]
         await send_message(token, chat_id, render_template(next_q.question_text, bot, tg_user, session.answers_json), _question_keyboard(next_q))
         return True
 

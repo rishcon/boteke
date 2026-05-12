@@ -44,6 +44,8 @@ function BuilderCanvas() {
         onUndo={builder.undo}
         onRedo={builder.redo}
         onFitView={() => builder.reactFlow.fitView({ padding: 0.2 })}
+        onAutoLayout={builder.autoLayout}
+        onClear={builder.clearCanvas}
         onPublish={builder.publish}
         onToggleEmulator={() => setEmulatorOpen(v => !v)}
         onOpenAI={() => builder.openModal('ai')}

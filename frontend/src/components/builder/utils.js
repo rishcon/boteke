@@ -55,6 +55,73 @@ export function isValidUrl(value) {
   }
 }
 
+export function autoLayoutNodes(nodes, edges) {
+  const NODE_W = 280
+  const NODE_H = 110
+  const GAP_X = 70
+  const GAP_Y = 80
+
+  if (!nodes.length) return nodes
+
+  const nodeIds = new Set(nodes.map(n => n.id))
+
+  // Build children map
+  const children = {}
+  nodes.forEach(n => { children[n.id] = [] })
+  edges.forEach(e => {
+    if (nodeIds.has(e.source) && nodeIds.has(e.target) && !children[e.source].includes(e.target))
+      children[e.source].push(e.target)
+  })
+  nodes.forEach(n => {
+    if (n.type === 'jump' && nodeIds.has(n.data?.target_node_id) && !children[n.id].includes(n.data.target_node_id))
+      children[n.id].push(n.data.target_node_id)
+  })
+
+  // BFS from start to assign depth levels
+  const startNode = nodes.find(n => n.type === 'start') || nodes[0]
+  const depth = {}
+  const queue = [startNode.id]
+  depth[startNode.id] = 0
+  while (queue.length > 0) {
+    const cur = queue.shift()
+    for (const child of children[cur] || []) {
+      if (depth[child] === undefined) {
+        depth[child] = depth[cur] + 1
+        queue.push(child)
+      }
+    }
+  }
+
+  // Orphans get placed after max depth
+  const maxDepth = Math.max(0, ...Object.values(depth))
+  nodes.forEach(n => { if (depth[n.id] === undefined) depth[n.id] = maxDepth + 1 })
+
+  // Group nodes by level, preserve original x-order within each level
+  const byLevel = {}
+  nodes.forEach(n => {
+    const lv = depth[n.id]
+    if (!byLevel[lv]) byLevel[lv] = []
+    byLevel[lv].push(n)
+  })
+  Object.values(byLevel).forEach(group => group.sort((a, b) => (a.position?.x ?? 0) - (b.position?.x ?? 0)))
+
+  // Assign positions centred at x=0
+  const pos = {}
+  let y = 0
+  Object.keys(byLevel).map(Number).sort((a, b) => a - b).forEach(lv => {
+    const group = byLevel[lv]
+    const totalWidth = group.length * NODE_W + (group.length - 1) * GAP_X
+    let x = -totalWidth / 2
+    group.forEach(n => {
+      pos[n.id] = { x, y }
+      x += NODE_W + GAP_X
+    })
+    y += NODE_H + GAP_Y
+  })
+
+  return nodes.map(n => ({ ...n, position: pos[n.id] ?? n.position }))
+}
+
 export function validateScenario(nodes, edges) {
   const errors = []
   const byId = new Map(nodes.map(n => [n.id, n]))

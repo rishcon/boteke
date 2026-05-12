@@ -40,6 +40,34 @@ function answerBuckets(value) {
   return { answers: value, form: {} }
 }
 
+const GENERIC_CHOICE_LABELS = new Set([
+  'далее', 'назад', 'вернуться', 'главное меню', 'меню', 'записаться', 'оставить заявку',
+  'faq', 'частые вопросы', 'контакты', 'связаться', 'подробнее', 'открыть',
+])
+
+function rememberEdgeChoice(session, edge) {
+  const value = String(edge?.label || edge?.data?.label || '').trim()
+  if (!value || GENERIC_CHOICE_LABELS.has(value.toLowerCase())) return session
+  const { answers, form } = answerBuckets(session.answersJson)
+  return {
+    ...session,
+    answersJson: {
+      answers: { ...answers, 'Выбранный раздел': answers['Выбранный раздел'] || value },
+      form: { ...form, service: form.service || value },
+    },
+  }
+}
+
+function nextUnansweredIndex(qs, startIndex, answersJson) {
+  const { form } = answerBuckets(answersJson)
+  for (let i = Math.max(startIndex, 0); i < qs.length; i++) {
+    const key = qs[i].variable_key
+    if (key && String(form[key] || '').trim()) continue
+    return i
+  }
+  return null
+}
+
 function getVariable(session, path) {
   const { form } = answerBuckets(session.answersJson)
   const context = {
@@ -122,7 +150,17 @@ function runFrom(nodes, edges, forms, startNodeId, session) {
     const type = node.type
     const d = node.data || {}
 
-    if (type === 'start') { cur = firstTarget(outgoing, cur); continue }
+    if (type === 'start') {
+      const nodeEdges = outgoing[cur] || []
+      if (nodeEdges.length > 1) {
+        const welcome = render(d.welcome_text || '', session).trim()
+        if (welcome) msgs.push({ kind: 'text', text: welcome })
+        msgs.push({ kind: 'menu', text: 'Выберите раздел:', keyboard: buildInlineKb(nodeEdges) })
+        return { msgs, state: { ...session, nodeId: cur, waitFor: 'inline' } }
+      }
+      cur = firstTarget(outgoing, cur)
+      continue
+    }
 
     if (type === 'text') {
       msgs.push({ kind: 'text', text: render(d.text || '', session) })
@@ -190,10 +228,17 @@ function runFrom(nodes, edges, forms, startNodeId, session) {
         return { msgs, state: { ...session, nodeId: null, waitFor: null } }
       }
       const qs = [...form.questions].sort((a, b) => a.sort_order - b.sort_order)
-      const newSess = { ...session, nodeId: cur, waitFor: 'form', form, qs, qStep: 0, replyKeys: choiceKeyboard(qs[0]), answersJson: { answers: {}, form: {} } }
+      const { answers, form: formValues } = answerBuckets(session.answersJson)
+      const baseSess = { ...session, answersJson: { answers: { ...answers }, form: { ...formValues } } }
+      const firstIndex = nextUnansweredIndex(qs, 0, baseSess.answersJson)
+      if (firstIndex === null) {
+        cur = firstTarget(outgoing, cur)
+        continue
+      }
+      const newSess = { ...baseSess, nodeId: cur, waitFor: 'form', form, qs, qStep: firstIndex, replyKeys: choiceKeyboard(qs[firstIndex]) }
       const intro = []
       if (form.intro_message) intro.push({ kind: 'text', text: render(form.intro_message, newSess) })
-      intro.push({ kind: 'text', text: render(qs[0].question_text, newSess) })
+      intro.push({ kind: 'text', text: render(qs[firstIndex].question_text, newSess) })
       return { msgs: intro, state: newSess }
     }
 
@@ -225,7 +270,9 @@ export function startScenario(nodes, edges, forms) {
 }
 
 export function onInlineClick(nodes, edges, forms, targetId, session) {
-  return runFrom(nodes, edges, forms, targetId, { ...session, waitFor: null })
+  const { outgoing } = buildMaps(nodes, edges)
+  const edge = (outgoing[session.nodeId] || []).find(e => e.target === targetId)
+  return runFrom(nodes, edges, forms, targetId, rememberEdgeChoice({ ...session, waitFor: null }, edge))
 }
 
 export function onUserText(nodes, edges, forms, text, session) {
@@ -236,7 +283,7 @@ export function onUserText(nodes, edges, forms, text, session) {
     const nodeEdges = outgoing[nodeId] || []
     const norm = text.trim().toLowerCase()
     const match = nodeEdges.find(e => (e.label || e.data?.label || '').trim().toLowerCase() === norm)
-    if (match) return runFrom(nodes, edges, forms, match.target, { ...session, waitFor: null, replyKeys: null })
+    if (match) return runFrom(nodes, edges, forms, match.target, rememberEdgeChoice({ ...session, waitFor: null, replyKeys: null }, match))
     return { msgs: [{ kind: 'system', text: 'Выберите одну из кнопок.' }], state: session }
   }
 
@@ -252,11 +299,12 @@ export function onUserText(nodes, edges, forms, text, session) {
     if (question.variable_key) updatedForm[question.variable_key] = text
     const nextSession = { ...session, answersJson: { answers: updatedAnswers, form: updatedForm } }
 
-    if (qStep + 1 < qs.length) {
-      const nextQ = qs[qStep + 1]
+    const nextIndex = nextUnansweredIndex(qs, qStep + 1, nextSession.answersJson)
+    if (nextIndex !== null) {
+      const nextQ = qs[nextIndex]
       return {
         msgs: [{ kind: 'text', text: render(nextQ.question_text, nextSession) }],
-        state: { ...nextSession, qStep: qStep + 1, replyKeys: choiceKeyboard(nextQ) },
+        state: { ...nextSession, qStep: nextIndex, replyKeys: choiceKeyboard(nextQ) },
       }
     }
 

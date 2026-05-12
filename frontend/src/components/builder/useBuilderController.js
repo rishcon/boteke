@@ -6,7 +6,7 @@ import { createForm, createQuestion, getForms } from '../../api/forms'
 import { getScenario, publishScenario, saveScenario } from '../../api/scenarios'
 import { DEFAULT_VIEWPORT } from './constants'
 import { buildPreset } from './presets'
-import { createNode, newId, normalizeEdge, normalizeNode, validateScenario } from './utils'
+import { autoLayoutNodes, createNode, newId, normalizeEdge, normalizeNode, validateScenario } from './utils'
 
 export function useBuilderController() {
   const { id } = useParams()
@@ -276,6 +276,22 @@ export function useBuilderController() {
     return () => window.removeEventListener('keydown', handler)
   }, [selectedNode, selectedEdge, deleteNode, deleteEdge, duplicateNode, undo, redo])
 
+  const clearCanvas = useCallback(() => {
+    const existing = nodes.find(n => n.type === 'start')
+    pushHistory(nodes, edges)
+    setNodes([{ id: 'start', type: 'start', position: existing?.position || { x: 200, y: 200 }, data: { title: 'Старт', welcome_text: '' } }])
+    setEdges([])
+    setSelected(null)
+    setTimeout(() => reactFlow.fitView({ padding: 0.4 }), 50)
+  }, [nodes, edges, pushHistory, reactFlow])
+
+  const autoLayout = useCallback(() => {
+    pushHistory(nodes, edges)
+    const laid = autoLayoutNodes(nodes, edges)
+    setNodes(laid)
+    setTimeout(() => reactFlow.fitView({ padding: 0.2 }), 50)
+  }, [nodes, edges, pushHistory, reactFlow])
+
   const publish = useCallback(async () => {
     const errors = validateScenario(nodes, edges)
     setPublishErrors(errors)
@@ -336,6 +352,8 @@ export function useBuilderController() {
     onConnect,
     onDrop,
     addNode,
+    clearCanvas,
+    autoLayout,
     applyPreset,
     applyAIResult,
     updateNodeData,

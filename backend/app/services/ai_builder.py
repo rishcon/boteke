@@ -275,6 +275,91 @@ def _reachable_ids(nodes: list[dict[str, Any]], edges: list[dict[str, Any]], sta
     return seen
 
 
+def _repair_condition_rules(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> None:
+    node_ids = {str(node.get("id")) for node in nodes if node.get("id")}
+    edge_ids_all = {str(edge.get("id")) for edge in edges if edge.get("id")}
+    outgoing: dict[str, list[dict[str, Any]]] = {}
+    for edge in edges:
+        outgoing.setdefault(str(edge.get("source") or ""), []).append(edge)
+
+    for node in nodes:
+        if node.get("type") != "condition":
+            continue
+        data = dict(node.get("data") or {})
+        node_edges = outgoing.get(str(node.get("id") or ""), [])
+        if not node_edges:
+            node["type"] = "text"
+            data["text"] = data.get("text") or data.get("title") or "Продолжим."
+            data["rules"] = []
+            data["default_edge_id"] = None
+            node["data"] = data
+            continue
+
+        if len(node_edges) == 1:
+            base_node_id = f"{node.get('id')}-default"
+            fallback_node_id = base_node_id
+            suffix = 2
+            while fallback_node_id in node_ids:
+                fallback_node_id = f"{base_node_id}-{suffix}"
+                suffix += 1
+            node_ids.add(fallback_node_id)
+            nodes.append({
+                "id": fallback_node_id,
+                "type": "end",
+                "position": {
+                    "x": float((node.get("position") or {}).get("x") or 0) + 260,
+                    "y": float((node.get("position") or {}).get("y") or 0) + 180,
+                },
+                "data": {"title": "Финал"},
+            })
+            base_edge_id = f"{node.get('id')}-default-edge"
+            fallback_edge_id = base_edge_id
+            suffix = 2
+            while fallback_edge_id in edge_ids_all:
+                fallback_edge_id = f"{base_edge_id}-{suffix}"
+                suffix += 1
+            edge_ids_all.add(fallback_edge_id)
+            fallback_edge = {
+                "id": fallback_edge_id,
+                "source": str(node.get("id")),
+                "target": fallback_node_id,
+                "label": "Другое",
+                "data": {"label": "Другое", "row": len(node_edges), "order": 0, "condition_value": None, "default": True},
+            }
+            edges.append(fallback_edge)
+            node_edges.append(fallback_edge)
+
+        edge_ids = [edge.get("id") for edge in node_edges if edge.get("id")]
+        if not edge_ids:
+            data["rules"] = []
+            data["default_edge_id"] = None
+            node["data"] = data
+            continue
+
+        used_ids: set[str] = set()
+        repaired_rules: list[dict[str, Any]] = []
+        for index, rule in enumerate(data.get("rules") or []):
+            if not isinstance(rule, dict):
+                continue
+            edge_id = rule.get("edge_id")
+            if edge_id not in edge_ids:
+                available = [item for item in edge_ids if item not in used_ids]
+                edge_id = available[0] if available else edge_ids[min(index, len(edge_ids) - 1)]
+            used_ids.add(edge_id)
+            repaired_rules.append({
+                "variable": str(rule.get("variable") or "").strip(),
+                "operator": rule.get("operator") or "equals",
+                "value": str(rule.get("value") or ""),
+                "edge_id": edge_id,
+            })
+
+        data["rules"] = repaired_rules
+        if data.get("default_edge_id") not in edge_ids:
+            available_default = [item for item in edge_ids if item not in used_ids]
+            data["default_edge_id"] = available_default[0] if available_default else edge_ids[-1]
+        node["data"] = data
+
+
 def repair_ai_graph(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     nodes = sanitize_ai_nodes(deepcopy(nodes or []))
     edges = deepcopy(edges or [])
@@ -319,6 +404,53 @@ def repair_ai_graph(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) ->
             str(node.get("id") or ""),
         )
 
+    start_edges = [edge for edge in edges if edge.get("source") == start_id]
+    if len(start_edges) > 1:
+        menu_node = next((node for node in nodes if node.get("type") == "menu"), None)
+        if not menu_node:
+            base_id = "ai-main-menu"
+            menu_id = base_id
+            suffix = 2
+            while menu_id in node_by_id:
+                menu_id = f"{base_id}-{suffix}"
+                suffix += 1
+            menu_node = {
+                "id": menu_id,
+                "type": "menu",
+                "position": {"x": 0, "y": 180},
+                "data": {"title": "Главное меню", "text": "Выберите раздел:", "columns": 1},
+            }
+            nodes.append(menu_node)
+            node_by_id[menu_id] = menu_node
+
+        start_edge_ids = {edge.get("id") for edge in start_edges}
+        edges = [edge for edge in edges if edge.get("source") != start_id]
+        menu_id = str(menu_node.get("id"))
+        edges.insert(0, {
+            "id": "ai-start-to-menu",
+            "source": start_id,
+            "target": menu_id,
+            "label": "",
+            "data": {"label": "", "row": 0, "order": 0, "condition_value": None, "default": None},
+        })
+        seen_edge_ids.add("ai-start-to-menu")
+
+        existing_menu_targets = {edge.get("target") for edge in edges if edge.get("source") == menu_id}
+        row_offset = len(existing_menu_targets)
+        for index, edge in enumerate(start_edges):
+            target_id = str(edge.get("target") or "")
+            if target_id == menu_id or target_id in existing_menu_targets:
+                continue
+            target_node = node_by_id.get(target_id) or {}
+            edge_id = str(edge.get("id") or f"ai-menu-edge-{index + 1}")
+            if edge_id in start_edge_ids or edge_id in seen_edge_ids:
+                edge_id = f"ai-menu-edge-{index + 1}"
+            label = str(edge.get("label") or (edge.get("data") or {}).get("label") or _node_title(target_node))
+            data = {"label": label, "row": row_offset + index, "order": 0, **(edge.get("data") or {})}
+            data["label"] = label
+            edges.append({"id": edge_id, "source": menu_id, "target": target_id, "label": label, "data": data})
+            seen_edge_ids.add(edge_id)
+
     counter = 1
     while True:
         reachable = _reachable_ids(nodes, edges, start_id)
@@ -356,6 +488,7 @@ def repair_ai_graph(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) ->
         })
         counter += 1
 
+    _repair_condition_rules(nodes, edges)
     return nodes, edges
 
 
@@ -402,7 +535,14 @@ def draft_needs_expansion(draft: dict[str, Any]) -> bool:
 def normalize_ai_draft(draft: dict[str, Any], mode: str, current_nodes: list[dict[str, Any]], current_edges: list[dict[str, Any]]) -> dict[str, Any]:
     draft = deepcopy(draft)
     if draft.get("status") == "needs_clarification":
-        draft["questions"] = (draft.get("questions") or [])[:3]
+        questions = [str(question).strip() for question in (draft.get("questions") or []) if str(question).strip()]
+        if not questions:
+            questions = [
+                "Для какого бизнеса или услуги нужен бот?",
+                "Какие данные нужно собрать у клиента?",
+                "Какие варианты выбора должны быть в меню?",
+            ]
+        draft["questions"] = questions[:3]
         draft["forms"] = []
         draft["nodes"] = []
         draft["edges"] = []

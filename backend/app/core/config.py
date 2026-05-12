@@ -1,8 +1,24 @@
 from pathlib import Path
 from pydantic_settings import BaseSettings
 
-# .env lives in the project root (one level above backend/)
-ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
+
+def _resolve_env_file() -> Path:
+    config_path = Path(__file__).resolve()
+    candidates = [
+        # Local checkout: <repo>/backend/app/core/config.py -> <repo>/.env
+        config_path.parents[3] / ".env",
+        # Docker container: /app/app/core/config.py -> /app/.env
+        config_path.parents[2] / ".env",
+        Path.cwd() / ".env",
+        Path.cwd().parent / ".env",
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return candidates[0]
+
+
+ENV_FILE = _resolve_env_file()
 
 
 class Settings(BaseSettings):

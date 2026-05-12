@@ -45,11 +45,8 @@ export const router = createBrowserRouter([
     path: '/bots/:id',
     element: <RequireAuth><BotLayout /></RequireAuth>,
     children: [
-      { index: true,       element: <Navigate to="builder" replace /> },
-      { path: 'builder',   element: <BuilderPage /> },
-      { path: 'leads',     element: <Navigate to="../builder?panel=leads" relative="path" replace /> },
-      { path: 'connect',   element: <Navigate to="../builder?panel=connect" relative="path" replace /> },
-      { path: 'settings',  element: <Navigate to="../builder?panel=settings" relative="path" replace /> },
+      { index: true,     element: <Navigate to="builder" replace /> },
+      { path: 'builder', element: <BuilderPage /> },
     ],
   },
   {

@@ -1,4 +1,5 @@
 import asyncio
+import re
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +13,7 @@ from app.models.scenario import BotScenario
 from app.models.session import BotSession
 from app.services.scenario_graph import condition_target, first_target, graph_maps, menu_keyboard, reply_keyboard
 from app.services.telegram import send_document, send_message, send_photo
+from app.services.variables import answer_buckets, render_template
 
 
 async def get_session(bot_id: int, telegram_user_id: int, db: AsyncSession) -> BotSession:
@@ -34,12 +36,50 @@ async def get_published_graph(bot_id: int, db: AsyncSession) -> tuple[list[dict]
     return scenario.published_nodes_json or [], scenario.published_edges_json or []
 
 
+def _question_options(question) -> list[str]:
+    return [str(item).strip() for item in (question.options_json or []) if str(item).strip()]
+
+
+def _question_keyboard(question) -> dict | None:
+    options = _question_options(question)
+    if question.question_type != "choice" or not options:
+        return None
+    return {
+        "keyboard": [[{"text": option}] for option in options],
+        "resize_keyboard": True,
+        "one_time_keyboard": True,
+    }
+
+
+def _validate_answer(question, text: str) -> str | None:
+    value = str(text or "").strip()
+    if question.required and not value:
+        return "Ответ обязателен."
+    if not value:
+        return None
+    if question.question_type == "email" and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", value):
+        return "Введите корректный email."
+    if question.question_type == "phone" and not re.match(r"^\+?[0-9\s().-]{7,}$", value):
+        return "Введите корректный телефон."
+    if question.question_type == "number":
+        try:
+            float(value.replace(",", "."))
+        except ValueError:
+            return "Введите число."
+    if question.question_type == "choice":
+        options = _question_options(question)
+        if options and value.casefold() not in {option.casefold() for option in options}:
+            return "Выберите один из вариантов."
+    return None
+
+
 async def _notify_admins(token: str, bot: Bot, form: Form, lead: Lead, db: AsyncSession):
     admins_result = await db.execute(select(BotAdmin).where(BotAdmin.bot_id == bot.id, BotAdmin.is_active == True))
     admins = admins_result.scalars().all()
     if not admins:
         return
-    answers_text = "\n".join(f"<b>{q}</b>: {a}" for q, a in lead.answers_json.items())
+    answers, _ = answer_buckets(lead.answers_json)
+    answers_text = "\n".join(f"<b>{q}</b>: {a}" for q, a in answers.items())
     notification = (
         f"<b>Новая заявка</b>\n"
         f"<b>Бот:</b> {bot.name}\n"
@@ -83,39 +123,55 @@ async def run_graph(
         await db.commit()
 
         if node_type == "start":
+            welcome = str(render_template(data.get("welcome_text") or "", bot, tg_user, session.answers_json)).strip()
+            if welcome:
+                await send_message(token, chat_id, welcome)
             current_id = first_target(outgoing, current_id)
             continue
 
         if node_type == "text":
-            await send_message(token, chat_id, str(data.get("text") or ""))
+            await send_message(token, chat_id, str(render_template(data.get("text") or "", bot, tg_user, session.answers_json)))
             current_id = first_target(outgoing, current_id)
             continue
 
         if node_type == "link":
-            markup = {"inline_keyboard": [[{"text": data.get("button_text") or "Открыть", "url": str(data.get("url") or "")}]]}
-            await send_message(token, chat_id, str(data.get("text") or "Откройте ссылку:"), markup)
+            markup = {"inline_keyboard": [[{
+                "text": render_template(data.get("button_text") or "Открыть", bot, tg_user, session.answers_json),
+                "url": str(render_template(data.get("url") or "", bot, tg_user, session.answers_json)),
+            }]]}
+            await send_message(token, chat_id, str(render_template(data.get("text") or "Откройте ссылку:", bot, tg_user, session.answers_json)), markup)
             current_id = first_target(outgoing, current_id)
             continue
 
         if node_type == "photo":
-            await send_photo(token, chat_id, str(data.get("url") or ""), str(data.get("caption") or "") or None)
+            await send_photo(
+                token,
+                chat_id,
+                str(render_template(data.get("url") or "", bot, tg_user, session.answers_json)),
+                str(render_template(data.get("caption") or "", bot, tg_user, session.answers_json)) or None,
+            )
             current_id = first_target(outgoing, current_id)
             continue
 
         if node_type == "file":
-            await send_document(token, chat_id, str(data.get("url") or ""), str(data.get("caption") or "") or None)
+            await send_document(
+                token,
+                chat_id,
+                str(render_template(data.get("url") or "", bot, tg_user, session.answers_json)),
+                str(render_template(data.get("caption") or "", bot, tg_user, session.answers_json)) or None,
+            )
             current_id = first_target(outgoing, current_id)
             continue
 
         if node_type == "card":
-            title = str(data.get("title") or "Карточка")
-            body = str(data.get("text") or "")
-            price = str(data.get("price") or "")
+            title = str(render_template(data.get("title") or "Карточка", bot, tg_user, session.answers_json))
+            body = str(render_template(data.get("text") or "", bot, tg_user, session.answers_json))
+            price = str(render_template(data.get("price") or "", bot, tg_user, session.answers_json))
             caption = "\n".join(part for part in [f"<b>{title}</b>", body, price] if part)
             node_edges = outgoing.get(current_id) or []
             markup = menu_keyboard(node_edges)
             if data.get("image_url"):
-                await send_photo(token, chat_id, str(data.get("image_url")), caption, markup)
+                await send_photo(token, chat_id, str(render_template(data.get("image_url"), bot, tg_user, session.answers_json)), caption, markup)
             else:
                 await send_message(token, chat_id, caption, markup)
             if node_edges:
@@ -133,12 +189,17 @@ async def run_graph(
             continue
 
         if node_type == "condition":
-            current_id = condition_target(outgoing, current_id, session)
+            current_id = condition_target(outgoing, current_id, session, bot, tg_user, node)
             continue
 
         if node_type in {"buttons", "menu"}:
             node_edges = outgoing.get(current_id) or []
-            await send_message(token, chat_id, str(data.get("text") or data.get("title") or "Выберите действие:"), menu_keyboard(node_edges))
+            await send_message(
+                token,
+                chat_id,
+                str(render_template(data.get("text") or data.get("title") or "Выберите действие:", bot, tg_user, session.answers_json)),
+                menu_keyboard(node_edges),
+            )
             session.current_node_id = current_id
             await db.commit()
             return
@@ -148,7 +209,7 @@ async def run_graph(
             await send_message(
                 token,
                 chat_id,
-                str(data.get("text") or data.get("title") or "Выберите действие:"),
+                str(render_template(data.get("text") or data.get("title") or "Выберите действие:", bot, tg_user, session.answers_json)),
                 reply_keyboard(node_edges, bool(data.get("persistent", True))),
             )
             session.current_node_id = current_id
@@ -167,11 +228,11 @@ async def run_graph(
             session.current_node_id = current_id
             session.current_form_id = form.id
             session.current_step = 0
-            session.answers_json = {}
+            session.answers_json = {"answers": {}, "form": {}}
             await db.commit()
             if form.intro_message:
-                await send_message(token, chat_id, form.intro_message)
-            await send_message(token, chat_id, questions[0].question_text)
+                await send_message(token, chat_id, render_template(form.intro_message, bot, tg_user, session.answers_json))
+            await send_message(token, chat_id, render_template(questions[0].question_text, bot, tg_user, session.answers_json), _question_keyboard(questions[0]))
             return
 
         if node_type == "jump":
@@ -215,14 +276,25 @@ async def complete_graph_form(
 
     questions = sorted(form.questions, key=lambda q: q.sort_order)
     current_q = questions[session.current_step]
-    answers = dict(session.answers_json or {})
+    error = _validate_answer(current_q, text)
+    if error:
+        await send_message(token, chat_id, error)
+        await send_message(token, chat_id, render_template(current_q.question_text, bot, tg_user, session.answers_json), _question_keyboard(current_q))
+        return True
+
+    answers, form_values = answer_buckets(session.answers_json or {})
+    answers = dict(answers)
+    form_values = dict(form_values)
     answers[current_q.question_text] = text
-    session.answers_json = answers
+    if current_q.variable_key:
+        form_values[current_q.variable_key] = text
+    session.answers_json = {"answers": answers, "form": form_values}
     session.current_step += 1
     await db.commit()
 
     if session.current_step < len(questions):
-        await send_message(token, chat_id, questions[session.current_step].question_text)
+        next_q = questions[session.current_step]
+        await send_message(token, chat_id, render_template(next_q.question_text, bot, tg_user, session.answers_json), _question_keyboard(next_q))
         return True
 
     lead = Lead(
@@ -238,12 +310,11 @@ async def complete_graph_form(
     await db.commit()
     await db.refresh(lead)
     await _notify_admins(token, bot, form, lead, db)
-    await send_message(token, chat_id, form.success_message)
+    await send_message(token, chat_id, render_template(form.success_message, bot, tg_user, session.answers_json))
 
     finished_node_id = session.current_node_id
     session.current_form_id = None
     session.current_step = 0
-    session.answers_json = {}
     await db.commit()
 
     _, outgoing, _ = graph_maps(nodes, edges)

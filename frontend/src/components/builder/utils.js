@@ -7,7 +7,7 @@ export function newId(type) {
 export function defaultData(type, forms = []) {
   const form = forms[0]
   const map = {
-    start:          { title: 'Старт' },
+    start:          { title: 'Старт', welcome_text: '' },
     text:           { title: 'Сообщение', text: 'Напишите сообщение для пользователя.' },
     menu:           { title: 'Главное меню', text: 'Выберите действие:', columns: 1 },
     buttons:        { title: 'Главное меню', text: 'Выберите действие:', columns: 1 },
@@ -18,7 +18,7 @@ export function defaultData(type, forms = []) {
     file:           { title: 'Файл', url: 'https://example.com/file.pdf', caption: 'Документ для скачивания' },
     card:           { title: 'Карточка услуги', text: 'Описание услуги или товара.', price: '', image_url: '' },
     delay:          { title: 'Пауза', seconds: 2 },
-    condition:      { title: 'Условие', text: 'Переход зависит от последнего ответа формы.' },
+    condition:      { title: 'Условие', text: 'Переход зависит от переменной.', rules: [], default_edge_id: '' },
     jump:           { title: 'Переход', target_node_id: '' },
     end:            { title: 'Финал' },
   }
@@ -46,6 +46,7 @@ export function normalizeEdge(edge) {
 }
 
 export function isValidUrl(value) {
+  if (String(value || '').includes('{{')) return true
   try {
     const url = new URL(value || '')
     return ['http:', 'https:'].includes(url.protocol) && Boolean(url.hostname)
@@ -105,6 +106,14 @@ export function validateScenario(nodes, edges) {
       errors.push('У медиа-блоков должна быть корректная ссылка на файл.')
     if (node.type === 'condition' && nodeEdges.length < 2)
       errors.push('У условия должно быть минимум два выхода.')
+    if (node.type === 'condition') {
+      const edgeIds = new Set(nodeEdges.map(edge => edge.id))
+      ;(d.rules || []).forEach(rule => {
+        if (!rule.variable) errors.push('В правиле условия выберите переменную.')
+        if (!edgeIds.has(rule.edge_id)) errors.push('В правиле условия выберите ветку перехода.')
+      })
+      if (d.default_edge_id && !edgeIds.has(d.default_edge_id)) errors.push('Запасная ветка условия должна вести в существующий переход.')
+    }
     if (node.type === 'jump' && !node.data?.target_node_id)
       errors.push("У блока 'Перейти к блоку' выберите целевой блок.")
   })

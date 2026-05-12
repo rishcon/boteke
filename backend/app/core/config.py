@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     FERNET_KEY: str
     APP_URL: str = "http://localhost:8000"
+    OPENAI_API_KEY: str | None = None
+    OPENAI_MODEL: str = "gpt-4.1"
     ENVIRONMENT: str = "development"
     CORS_ALLOWED_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]
 

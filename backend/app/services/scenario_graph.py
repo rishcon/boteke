@@ -1,4 +1,5 @@
 from app.models.session import BotSession
+from app.services.variables import get_variable, variable_context
 
 
 def graph_maps(nodes: list[dict], edges: list[dict]):
@@ -68,11 +69,50 @@ def reply_keyboard_target(node_edges: list[dict], text: str) -> str | None:
     return None
 
 
-def condition_target(outgoing: dict[str, list[dict]], node_id: str, session: BotSession) -> str | None:
-    answers = dict(session.answers_json or {})
+def _compare(actual, operator: str, expected) -> bool:
+    actual_text = str(actual or "").strip()
+    expected_text = str(expected or "").strip()
+    if operator == "empty":
+        return actual_text == ""
+    if operator == "not_empty":
+        return actual_text != ""
+    if operator == "contains":
+        return expected_text.casefold() in actual_text.casefold()
+    if operator == "greater_than":
+        try:
+            return float(actual_text) > float(expected_text)
+        except (TypeError, ValueError):
+            return False
+    if operator == "less_than":
+        try:
+            return float(actual_text) < float(expected_text)
+        except (TypeError, ValueError):
+            return False
+    return actual_text.casefold() == expected_text.casefold()
+
+
+def condition_target(outgoing: dict[str, list[dict]], node_id: str, session: BotSession, bot=None, tg_user: dict | None = None, node: dict | None = None) -> str | None:
+    node_edges = outgoing.get(node_id, [])
+    answers_json = session.answers_json or {}
+    rules = ((node.get("data") or {}).get("rules") or []) if isinstance(node, dict) else []
+    edge_by_id = {edge.get("id"): edge for edge in node_edges if edge.get("id")}
+    if rules and bot is not None:
+        context = variable_context(bot, tg_user, answers_json)
+        for rule in rules:
+            variable = str(rule.get("variable") or "").strip()
+            edge_id = rule.get("edge_id")
+            if not variable or not edge_id or edge_id not in edge_by_id:
+                continue
+            if _compare(get_variable(context, variable), rule.get("operator") or "equals", rule.get("value") or ""):
+                return edge_by_id[edge_id].get("target")
+        default_edge_id = (node.get("data") or {}).get("default_edge_id")
+        if default_edge_id in edge_by_id:
+            return edge_by_id[default_edge_id].get("target")
+
+    answers = answers_json.get("answers") if isinstance(answers_json, dict) and isinstance(answers_json.get("answers"), dict) else dict(answers_json or {})
     last_answer = str(next(reversed(answers.values()), "") if answers else "").strip().lower()
     fallback = None
-    for edge in outgoing.get(node_id, []):
+    for edge in node_edges:
         data = edge.get("data") or {}
         value = str(data.get("condition_value") or "").strip().lower()
         if data.get("default"):

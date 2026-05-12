@@ -1,3 +1,5 @@
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -10,6 +12,37 @@ from app.models.user import User
 from app.schemas.form import FormCreate, FormUpdate, FormOut, QuestionCreate, QuestionUpdate, QuestionOut
 
 router = APIRouter()
+
+
+def _slug_key(value: str) -> str:
+    value = str(value or "").strip().lower()
+    replacements = {
+        "имя": "name",
+        "телефон": "phone",
+        "номер": "phone",
+        "почта": "email",
+        "услуга": "service",
+        "дата": "date",
+        "время": "time",
+    }
+    for needle, key in replacements.items():
+        if needle in value:
+            return key
+    key = re.sub(r"[^a-z0-9_]+", "_", value)
+    key = re.sub(r"_+", "_", key).strip("_")
+    return key[:50] or "field"
+
+
+async def _unique_variable_key(form_id: int, db: AsyncSession, desired: str) -> str:
+    base = _slug_key(desired)
+    result = await db.execute(select(FormQuestion.variable_key).where(FormQuestion.form_id == form_id))
+    existing = {key for key in result.scalars().all() if key}
+    if base not in existing:
+        return base
+    index = 2
+    while f"{base}_{index}" in existing:
+        index += 1
+    return f"{base}_{index}"
 
 
 async def _get_form(form_id: int, user_id: int, db: AsyncSession) -> Form:
@@ -112,7 +145,13 @@ async def create_question(
     db: AsyncSession = Depends(get_db),
 ):
     await _get_form(form_id, current_user.id, db)
-    question = FormQuestion(**data.model_dump(), form_id=form_id)
+    payload = data.model_dump()
+    payload["variable_key"] = await _unique_variable_key(
+        form_id,
+        db,
+        payload.get("variable_key") or payload.get("question_text") or payload.get("question_type") or "field",
+    )
+    question = FormQuestion(**payload, form_id=form_id)
     db.add(question)
     await db.commit()
     await db.refresh(question)

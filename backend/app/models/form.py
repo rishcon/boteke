@@ -29,6 +29,7 @@ class FormQuestion(Base):
     question_text: Mapped[str] = mapped_column(Text)
     # question_type: text | phone | choice | datetime | comment
     question_type: Mapped[str] = mapped_column(String(50), default="text")
+    variable_key: Mapped[str | None] = mapped_column(String(100), nullable=True)
     options_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
     required: Mapped[bool] = mapped_column(Boolean, default=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)

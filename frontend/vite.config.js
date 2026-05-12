@@ -12,6 +12,8 @@ export default defineConfig({
         target: apiProxyTarget,
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
+        proxyTimeout: 360000,
+        timeout: 360000,
       },
     },
   },

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_bot_or_404, get_current_user
-from app.models.form import Form
+from app.models.form import Form, FormQuestion
 from app.models.scenario import BotScenario
 from app.models.user import User
 from app.schemas.scenario import ScenarioOut, ScenarioPayload, ScenarioPublishResult
@@ -84,10 +84,12 @@ async def publish_scenario(
     bot = await get_bot_or_404(bot_id, current_user.id, db)
     scenario = await _get_or_create_scenario(bot, db)
     forms_result = await db.execute(select(Form.id).where(Form.bot_id == bot.id))
+    keys_result = await db.execute(select(FormQuestion.variable_key).join(Form).where(Form.bot_id == bot.id))
     errors = validate_graph(
         scenario.draft_nodes_json or [],
         scenario.draft_edges_json or [],
         set(forms_result.scalars().all()),
+        {key for key in keys_result.scalars().all() if key},
     )
     if errors:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=errors)

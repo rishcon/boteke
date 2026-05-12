@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { login as loginApi } from '../api/auth'
 import useAuthStore from '../store/authStore'
-
-const AUTH_BOT_IMAGE = '/auth-bot.png'
+import { useT } from '../i18n/useT'
+import { LangToggle } from '../components/ui/LangToggle'
 
 function IconEye({ open }) {
   return open ? (
@@ -29,6 +29,7 @@ function Spinner() {
 }
 
 export default function LoginPage() {
+  const t = useT()
   const navigate = useNavigate()
   const storeLogin = useAuthStore(s => s.login)
 
@@ -37,19 +38,18 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  const set = key => event => setForm(value => ({ ...value, [key]: event.target.value }))
+  const set = key => e => setForm(v => ({ ...v, [key]: e.target.value }))
 
-  const handleSubmit = async event => {
-    event.preventDefault()
+  const handleSubmit = async e => {
+    e.preventDefault()
     setLoading(true)
     setError('')
-
     try {
       const data = await loginApi({ email: form.email, password: form.password })
       storeLogin(data.access_token, data.user)
       navigate('/dashboard')
     } catch (err) {
-      setError(err.response?.data?.detail || 'Неверный email или пароль')
+      setError(err.response?.data?.detail || t('Неверный email или пароль', 'Email немесе құпия сөз қате'))
     } finally {
       setLoading(false)
     }
@@ -59,91 +59,56 @@ export default function LoginPage() {
     <main className="min-h-screen bg-[#f6f8fb] px-5 py-6 text-slate-950">
       <div className="mx-auto flex min-h-[calc(100vh-48px)] w-full max-w-5xl flex-col">
         <header className="flex items-center justify-between">
-          <Link to="/" className="text-xl font-extrabold tracking-tight text-slate-950">
-            Boteke
-          </Link>
-          <Link to="/register" className="text-sm font-semibold text-blue-600 transition-colors hover:text-blue-700">
-            Регистрация
-          </Link>
+          <Link to="/" className="text-xl font-extrabold tracking-tight text-slate-950">Boteke</Link>
+          <div className="flex items-center gap-3">
+            <LangToggle />
+            <Link to="/register" className="text-sm font-semibold text-blue-600 transition hover:text-blue-700">
+              {t('Регистрация', 'Тіркелу')}
+            </Link>
+          </div>
         </header>
 
         <section className="flex flex-1 items-center justify-center py-8">
           <div className="grid w-full max-w-4xl items-center gap-8 lg:grid-cols-[minmax(0,360px)_minmax(340px,420px)] lg:gap-14">
             <div className="mx-auto flex max-w-[300px] flex-col items-center text-center lg:max-w-[360px]">
-              <img
-                src={AUTH_BOT_IMAGE}
-                alt="Boteke bot"
-                className="h-44 w-44 object-contain drop-shadow-[0_22px_38px_rgba(37,99,235,0.18)] sm:h-56 sm:w-56 lg:h-72 lg:w-72"
-                onError={event => {
-                  event.currentTarget.src = '/boteke.png'
-                }}
-              />
+              <img src="/auth-bot.png" alt="Boteke" className="h-44 w-44 object-contain drop-shadow-[0_22px_38px_rgba(37,99,235,0.18)] sm:h-56 sm:w-56 lg:h-72 lg:w-72" onError={e => { e.currentTarget.src = '/boteke.png' }} />
               <h1 className="mt-5 text-3xl font-extrabold tracking-tight sm:text-4xl">
-                Добро пожаловать
+                {t('Добро пожаловать', 'Қош келдіңіз')}
               </h1>
               <p className="mt-3 text-sm leading-6 text-slate-500">
-                Войдите в аккаунт, чтобы управлять своими Telegram-ботами.
+                {t('Войдите в аккаунт, чтобы управлять своими Telegram-ботами.', 'Telegram-боттарыңызды басқару үшін аккаунтыңызға кіріңіз.')}
               </p>
             </div>
 
             <div className="mx-auto w-full max-w-[400px] rounded-[28px] border border-slate-200 bg-white p-6 shadow-xl shadow-slate-200/70 sm:p-8">
               <div className="mb-7">
-                <h2 className="text-2xl font-extrabold tracking-tight">Вход</h2>
+                <h2 className="text-2xl font-extrabold tracking-tight">{t('Вход', 'Кіру')}</h2>
                 <p className="mt-2 text-sm text-slate-500">
-                  Нет аккаунта?{' '}
+                  {t('Нет аккаунта?', 'Аккаунт жоқ па?')}{' '}
                   <Link to="/register" className="font-semibold text-blue-600 hover:text-blue-700">
-                    Создать аккаунт
+                    {t('Создать аккаунт', 'Аккаунт жасаңыз')}
                   </Link>
                 </p>
               </div>
 
-              {error && (
-                <div className="mb-5 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
-                  {error}
-                </div>
-              )}
+              {error && <div className="mb-5 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">{error}</div>}
 
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-slate-700">Email</label>
-                  <input
-                    type="email"
-                    placeholder="you@example.com"
-                    value={form.email}
-                    onChange={set('email')}
-                    required
-                    className="input-field"
-                  />
+                  <input type="email" placeholder="you@example.com" value={form.email} onChange={set('email')} required className="input-field" />
                 </div>
-
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">Пароль</label>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">{t('Пароль', 'Құпия сөз')}</label>
                   <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      placeholder="Ваш пароль"
-                      value={form.password}
-                      onChange={set('password')}
-                      required
-                      className="input-field pr-10"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(value => !value)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 transition-colors hover:text-slate-600"
-                      aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
-                    >
+                    <input type={showPassword ? 'text' : 'password'} placeholder={t('Ваш пароль', 'Құпия сөзіңіз')} value={form.password} onChange={set('password')} required className="input-field pr-10" />
+                    <button type="button" onClick={() => setShowPassword(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
                       <IconEye open={showPassword} />
                     </button>
                   </div>
                 </div>
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {loading ? <span className="flex items-center justify-center gap-2"><Spinner />Входим...</span> : 'Войти'}
+                <button type="submit" disabled={loading} className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700 disabled:opacity-60">
+                  {loading ? <span className="flex items-center justify-center gap-2"><Spinner />{t('Входим...', 'Кіруде...')}</span> : t('Войти', 'Кіру')}
                 </button>
               </form>
             </div>

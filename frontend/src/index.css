@@ -178,3 +178,38 @@
   border-radius: 18px;
   box-shadow: 0 20px 45px rgba(15, 23, 42, 0.08);
 }
+
+/* ── AI progress bar shimmer ──────────────────────────── */
+@keyframes aiShimmer {
+  0%   { background-position: 200% 50%; }
+  100% { background-position: -200% 50%; }
+}
+.ai-progress-bar {
+  background: linear-gradient(90deg, #3b82f6, #6366f1, #3b82f6);
+  background-size: 200% 100%;
+  animation: aiShimmer 1.8s ease-in-out infinite;
+}
+
+/* ── AI Assistant Panel ────────────────────────────────── */
+@keyframes aiPanelIn {
+  from { transform: translateX(100%); opacity: 0.6; }
+  to   { transform: translateX(0);    opacity: 1; }
+}
+@keyframes aiBackdropIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes boteKeFloat {
+  0%,  100% { transform: translateY(0px)   rotate(0deg); }
+  35%        { transform: translateY(-7px)  rotate(-1.5deg); }
+  70%        { transform: translateY(-4px)  rotate(1deg); }
+}
+@keyframes boteKeIdle {
+  0%,  100% { transform: translateY(0px)   rotate(0deg); }
+  50%        { transform: translateY(-2px); }
+}
+
+.ai-panel-slide-in  { animation: aiPanelIn   0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.ai-backdrop-in     { animation: aiBackdropIn 0.28s ease both; }
+.boteke-thinking    { animation: boteKeFloat  1.5s ease-in-out infinite; }
+.boteke-idle        { animation: boteKeIdle   4s   ease-in-out infinite; }

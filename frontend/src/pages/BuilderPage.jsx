@@ -9,13 +9,11 @@ import { defaultEdgeOptions } from '../components/builder/constants'
 import { nodeTypes } from '../components/builder/FlowNode'
 import { BuilderToast } from '../components/builder/BuilderToast'
 import { BuilderTopbar } from '../components/builder/BuilderTopbar'
-import { ConnectModal } from '../components/builder/ConnectModal'
+import { AIBuilderModal } from '../components/builder/AIBuilderModal'
 import { EmulatorPanel } from '../components/builder/EmulatorPanel'
 import { Inspector } from '../components/builder/Inspector'
-import { LeadsModal } from '../components/builder/LeadsModal'
 import { MobileBuilderNotice } from '../components/builder/MobileBuilderNotice'
 import { PalettePanel } from '../components/builder/PalettePanel'
-import { SettingsModal } from '../components/builder/SettingsModal'
 import { useBuilderController } from '../components/builder/useBuilderController'
 import { ValidationPanel } from '../components/builder/ValidationPanel'
 
@@ -42,13 +40,13 @@ function BuilderCanvas() {
         futureLength={builder.futureLength}
         emulatorOpen={emulatorOpen}
         onTogglePalette={() => builder.setPaletteOpen(value => !value)}
-        onOpenModal={builder.openModal}
         onDashboard={() => builder.navigate('/dashboard')}
         onUndo={builder.undo}
         onRedo={builder.redo}
         onFitView={() => builder.reactFlow.fitView({ padding: 0.2 })}
         onPublish={builder.publish}
         onToggleEmulator={() => setEmulatorOpen(v => !v)}
+        onOpenAI={() => builder.openModal('ai')}
       />
 
       <div className="relative hidden flex-1 min-h-0 overflow-hidden lg:block">
@@ -119,19 +117,14 @@ function BuilderCanvas() {
           </aside>
         )}
 
-        {builder.activeModal === 'leads' && (
-          <LeadsModal botId={builder.id} onClose={() => builder.openModal(null)} />
-        )}
-        {builder.activeModal === 'connect' && (
-          <ConnectModal botId={builder.id} bot={builder.bot} setBot={builder.setBot} onClose={() => builder.openModal(null)} />
-        )}
-        {builder.activeModal === 'settings' && (
-          <SettingsModal
+        {builder.activeModal === 'ai' && (
+          <AIBuilderModal
             botId={builder.id}
-            bot={builder.bot}
-            setBot={builder.setBot}
+            nodes={builder.nodes}
+            edges={builder.edges}
+            forms={builder.forms}
+            onApply={builder.applyAIResult}
             onClose={() => builder.openModal(null)}
-            onDeleted={() => builder.navigate('/dashboard')}
           />
         )}
       </div>

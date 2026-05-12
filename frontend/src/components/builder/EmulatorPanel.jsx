@@ -309,7 +309,7 @@ export function EmulatorPanel({ nodes, edges, forms, botName, onClose }) {
   }
 
   const canType   = session.waitFor === 'form' || session.waitFor === 'reply'
-  const replyKeys = session.waitFor === 'reply' ? session.replyKeys : null
+  const replyKeys = session.replyKeys || null
 
   // ── Collapsed: round FAB ──────────────────────────────────────────────────
   if (collapsed) {

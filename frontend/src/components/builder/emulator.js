@@ -1,5 +1,3 @@
-// Graph execution engine — mirrors scenario_runtime.py logic
-
 function buildMaps(nodes, edges) {
   const nodeById = {}
   const outgoing = {}
@@ -33,29 +31,84 @@ function buildInlineKb(edges) {
 }
 
 function buildReplyKb(edges) {
-  const rows = {}
-  for (const e of edges) {
-    const row = e.data?.row ?? 0
-    if (!rows[row]) rows[row] = []
-    rows[row].push({ label: e.label || e.data?.label || 'Далее', targetId: e.target })
-  }
-  return Object.keys(rows).sort((a, b) => +a - +b).map(r => rows[r])
+  return buildInlineKb(edges)
 }
 
-function conditionTarget(outgoing, nodeId, lastAnswer) {
-  const edges = outgoing[nodeId] || []
-  const norm = String(lastAnswer || '').trim().toLowerCase()
+function answerBuckets(value) {
+  if (!value || typeof value !== 'object') return { answers: {}, form: {} }
+  if (value.answers || value.form) return { answers: value.answers || {}, form: value.form || {} }
+  return { answers: value, form: {} }
+}
+
+function getVariable(session, path) {
+  const { form } = answerBuckets(session.answersJson)
+  const context = {
+    user: { first_name: 'Алия', username: 'aliya_demo', id: '1001' },
+    bot: { name: 'Boteke' },
+    form,
+  }
+  return String(path || '').split('.').reduce((acc, key) => acc && acc[key], context) ?? ''
+}
+
+function render(value, session) {
+  if (typeof value !== 'string') return value
+  return value.replace(/{{\s*([a-zA-Z0-9_.]+)\s*}}/g, (_, path) => String(getVariable(session, path)))
+}
+
+function compare(actual, operator, expected) {
+  const left = String(actual ?? '').trim()
+  const right = String(expected ?? '').trim()
+  if (operator === 'empty') return left === ''
+  if (operator === 'not_empty') return left !== ''
+  if (operator === 'contains') return left.toLowerCase().includes(right.toLowerCase())
+  if (operator === 'greater_than') return Number(left.replace(',', '.')) > Number(right.replace(',', '.'))
+  if (operator === 'less_than') return Number(left.replace(',', '.')) < Number(right.replace(',', '.'))
+  return left.toLowerCase() === right.toLowerCase()
+}
+
+function conditionTarget(outgoing, node, session) {
+  const edges = outgoing[node.id] || []
+  const edgeById = Object.fromEntries(edges.map(edge => [edge.id, edge]))
+  const rules = node.data?.rules || []
+  for (const rule of rules) {
+    if (!rule.edge_id || !edgeById[rule.edge_id]) continue
+    if (compare(getVariable(session, rule.variable), rule.operator || 'equals', rule.value || '')) {
+      return edgeById[rule.edge_id].target
+    }
+  }
+  if (node.data?.default_edge_id && edgeById[node.data.default_edge_id]) return edgeById[node.data.default_edge_id].target
+
+  const { answers } = answerBuckets(session.answersJson)
+  const lastAnswer = String(Object.values(answers).at(-1) || '').trim().toLowerCase()
   let fallback = null
   for (const e of edges) {
     const d = e.data || {}
     if (d.default) fallback = e.target
-    else if (d.condition_value && norm.includes(String(d.condition_value).trim().toLowerCase())) return e.target
+    else if (d.condition_value && lastAnswer.includes(String(d.condition_value).trim().toLowerCase())) return e.target
   }
-  return fallback ?? firstTarget(outgoing, nodeId)
+  return fallback ?? firstTarget(outgoing, node.id)
 }
 
-// Execute nodes from startNodeId until user input is required.
-// Returns { messages: BotMessage[], state: Session }
+function validateAnswer(question, text) {
+  const value = String(text || '').trim()
+  if (question.required && !value) return 'Ответ обязателен.'
+  if (!value) return null
+  if (question.question_type === 'email' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) return 'Введите корректный email.'
+  if (question.question_type === 'phone' && !/^\+?[0-9\s().-]{7,}$/.test(value)) return 'Введите корректный телефон.'
+  if (question.question_type === 'number' && Number.isNaN(Number(value.replace(',', '.')))) return 'Введите число.'
+  if (question.question_type === 'choice') {
+    const options = question.options_json || []
+    if (options.length && !options.some(option => option.toLowerCase() === value.toLowerCase())) return 'Выберите один из вариантов.'
+  }
+  return null
+}
+
+function choiceKeyboard(question) {
+  return question.question_type === 'choice'
+    ? (question.options_json || []).map(option => [{ label: option }])
+    : null
+}
+
 function runFrom(nodes, edges, forms, startNodeId, session) {
   const { nodeById, outgoing } = buildMaps(nodes, edges)
   let cur = startNodeId
@@ -72,25 +125,25 @@ function runFrom(nodes, edges, forms, startNodeId, session) {
     if (type === 'start') { cur = firstTarget(outgoing, cur); continue }
 
     if (type === 'text') {
-      msgs.push({ kind: 'text', text: d.text || '' })
+      msgs.push({ kind: 'text', text: render(d.text || '', session) })
       cur = firstTarget(outgoing, cur)
       continue
     }
 
     if (type === 'link') {
-      msgs.push({ kind: 'link', text: d.text || 'Откройте ссылку:', buttonText: d.button_text || 'Открыть', url: d.url || '' })
+      msgs.push({ kind: 'link', text: render(d.text || 'Откройте ссылку:', session), buttonText: render(d.button_text || 'Открыть', session), url: render(d.url || '', session) })
       cur = firstTarget(outgoing, cur)
       continue
     }
 
     if (type === 'photo') {
-      msgs.push({ kind: 'photo', url: d.url || '', caption: d.caption || '' })
+      msgs.push({ kind: 'photo', url: render(d.url || '', session), caption: render(d.caption || '', session) })
       cur = firstTarget(outgoing, cur)
       continue
     }
 
     if (type === 'file') {
-      msgs.push({ kind: 'file', url: d.url || '', caption: d.caption || '' })
+      msgs.push({ kind: 'file', url: render(d.url || '', session), caption: render(d.caption || '', session) })
       cur = firstTarget(outgoing, cur)
       continue
     }
@@ -98,7 +151,7 @@ function runFrom(nodes, edges, forms, startNodeId, session) {
     if (type === 'card') {
       const nodeEdges = outgoing[cur] || []
       const keyboard = nodeEdges.length ? buildInlineKb(nodeEdges) : null
-      msgs.push({ kind: 'card', title: d.title || '', text: d.text || '', price: d.price || '', imageUrl: d.image_url || '', keyboard })
+      msgs.push({ kind: 'card', title: render(d.title || '', session), text: render(d.text || '', session), price: render(d.price || '', session), imageUrl: render(d.image_url || '', session), keyboard })
       if (keyboard) return { msgs, state: { ...session, nodeId: cur, waitFor: 'inline' } }
       cur = firstTarget(outgoing, cur)
       continue
@@ -112,21 +165,21 @@ function runFrom(nodes, edges, forms, startNodeId, session) {
     }
 
     if (type === 'condition') {
-      cur = conditionTarget(outgoing, cur, session.lastAnswer || '')
+      cur = conditionTarget(outgoing, node, session)
       continue
     }
 
     if (type === 'menu' || type === 'buttons') {
       const nodeEdges = outgoing[cur] || []
       const keyboard = buildInlineKb(nodeEdges)
-      msgs.push({ kind: 'menu', text: d.text || d.title || 'Выберите действие:', keyboard })
+      msgs.push({ kind: 'menu', text: render(d.text || d.title || 'Выберите действие:', session), keyboard })
       return { msgs, state: { ...session, nodeId: cur, waitFor: 'inline' } }
     }
 
     if (type === 'reply_keyboard') {
       const nodeEdges = outgoing[cur] || []
       const keyboard = buildReplyKb(nodeEdges)
-      msgs.push({ kind: 'rk', text: d.text || d.title || 'Выберите действие:', keyboard })
+      msgs.push({ kind: 'rk', text: render(d.text || d.title || 'Выберите действие:', session), keyboard })
       return { msgs, state: { ...session, nodeId: cur, waitFor: 'reply', replyKeys: keyboard } }
     }
 
@@ -137,11 +190,11 @@ function runFrom(nodes, edges, forms, startNodeId, session) {
         return { msgs, state: { ...session, nodeId: null, waitFor: null } }
       }
       const qs = [...form.questions].sort((a, b) => a.sort_order - b.sort_order)
-      const newSess = { ...session, nodeId: cur, waitFor: 'form', form, qs, qStep: 0, qAnswers: {} }
+      const newSess = { ...session, nodeId: cur, waitFor: 'form', form, qs, qStep: 0, replyKeys: choiceKeyboard(qs[0]), answersJson: { answers: {}, form: {} } }
       const intro = []
-      if (form.intro_message) intro.push({ kind: 'text', text: form.intro_message })
-      intro.push({ kind: 'text', text: qs[0].question_text })
-      return { msgs: [...msgs, ...intro], state: newSess }
+      if (form.intro_message) intro.push({ kind: 'text', text: render(form.intro_message, newSess) })
+      intro.push({ kind: 'text', text: render(qs[0].question_text, newSess) })
+      return { msgs: intro, state: newSess }
     }
 
     if (type === 'jump') {
@@ -152,7 +205,7 @@ function runFrom(nodes, edges, forms, startNodeId, session) {
 
     if (type === 'end') {
       msgs.push({ kind: 'system', text: '— Конец сценария —' })
-      return { msgs, state: { nodeId: null, waitFor: null, replyKeys: null, lastAnswer: '' } }
+      return { msgs, state: initSession() }
     }
 
     cur = firstTarget(outgoing, cur)
@@ -162,7 +215,7 @@ function runFrom(nodes, edges, forms, startNodeId, session) {
 }
 
 export function initSession() {
-  return { nodeId: null, waitFor: null, replyKeys: null, lastAnswer: '', form: null, qs: null, qStep: 0, qAnswers: {} }
+  return { nodeId: null, waitFor: null, replyKeys: null, form: null, qs: null, qStep: 0, answersJson: { answers: {}, form: {} } }
 }
 
 export function startScenario(nodes, edges, forms) {
@@ -183,27 +236,35 @@ export function onUserText(nodes, edges, forms, text, session) {
     const nodeEdges = outgoing[nodeId] || []
     const norm = text.trim().toLowerCase()
     const match = nodeEdges.find(e => (e.label || e.data?.label || '').trim().toLowerCase() === norm)
-    if (match) return runFrom(nodes, edges, forms, match.target, { ...session, waitFor: null, replyKeys: null, lastAnswer: text })
+    if (match) return runFrom(nodes, edges, forms, match.target, { ...session, waitFor: null, replyKeys: null })
     return { msgs: [{ kind: 'system', text: 'Выберите одну из кнопок.' }], state: session }
   }
 
   if (waitFor === 'form') {
-    const { qs, qStep, qAnswers, form, nodeId: formNodeId } = session
-    const updated = { ...qAnswers, [qs[qStep].question_text]: text }
+    const { qs, qStep, form, nodeId: formNodeId } = session
+    const question = qs[qStep]
+    const error = validateAnswer(question, text)
+    if (error) return { msgs: [{ kind: 'system', text: error }, { kind: 'text', text: render(question.question_text, session) }], state: session }
+
+    const { answers, form: formValues } = answerBuckets(session.answersJson)
+    const updatedAnswers = { ...answers, [question.question_text]: text }
+    const updatedForm = { ...formValues }
+    if (question.variable_key) updatedForm[question.variable_key] = text
+    const nextSession = { ...session, answersJson: { answers: updatedAnswers, form: updatedForm } }
 
     if (qStep + 1 < qs.length) {
+      const nextQ = qs[qStep + 1]
       return {
-        msgs: [{ kind: 'text', text: qs[qStep + 1].question_text }],
-        state: { ...session, qStep: qStep + 1, qAnswers: updated, lastAnswer: text },
+        msgs: [{ kind: 'text', text: render(nextQ.question_text, nextSession) }],
+        state: { ...nextSession, qStep: qStep + 1, replyKeys: choiceKeyboard(nextQ) },
       }
     }
 
-    // Form complete
-    const cleared = { nodeId: formNodeId, waitFor: null, replyKeys: null, lastAnswer: text, form: null, qs: null, qStep: 0, qAnswers: {} }
+    const cleared = { ...nextSession, nodeId: formNodeId, waitFor: null, replyKeys: null, form: null, qs: null, qStep: 0 }
     const { outgoing } = buildMaps(nodes, edges)
     const nextId = firstTarget(outgoing, formNodeId)
-    const lead = { kind: 'lead', answers: updated }
-    const success = { kind: 'text', text: form.success_message || 'Спасибо! Заявка принята.' }
+    const lead = { kind: 'lead', answers: updatedAnswers }
+    const success = { kind: 'text', text: render(form.success_message || 'Спасибо! Заявка принята.', cleared) }
     if (nextId) {
       const cont = runFrom(nodes, edges, forms, nextId, cleared)
       return { msgs: [success, lead, ...cont.msgs], state: cont.state }

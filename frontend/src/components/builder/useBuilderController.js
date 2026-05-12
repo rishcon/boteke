@@ -83,11 +83,7 @@ export function useBuilderController() {
 
   useEffect(() => {
     const panel = searchParams.get('panel')
-    if (['leads', 'connect', 'settings'].includes(panel)) {
-      setActiveModal(panel)
-    } else {
-      setActiveModal(null)
-    }
+    setActiveModal(panel === 'ai' ? 'ai' : null)
   }, [searchParams])
 
   useEffect(() => {
@@ -219,6 +215,18 @@ export function useBuilderController() {
     setTimeout(() => reactFlow.fitView({ padding: 0.2 }), 0)
   }, [edges, forms, nodes, pushHistory, reactFlow])
 
+  const applyAIResult = useCallback((result) => {
+    pushHistory(nodes, edges)
+    setNodes((result.nodes || []).map(normalizeNode))
+    setEdges((result.edges || []).map(normalizeEdge))
+    setForms(result.forms || [])
+    setSelected(null)
+    setActiveModal(null)
+    setSearchParams({})
+    setNotice({ type: 'success', title: 'AI-сценарий применен', text: 'Проверьте сценарий и опубликуйте его вручную.' })
+    setTimeout(() => reactFlow.fitView({ padding: 0.2 }), 0)
+  }, [edges, nodes, pushHistory, reactFlow, setSearchParams])
+
   const undo = useCallback(() => {
     setHistory(prev => {
       const last = prev.at(-1)
@@ -329,6 +337,7 @@ export function useBuilderController() {
     onDrop,
     addNode,
     applyPreset,
+    applyAIResult,
     updateNodeData,
     updateEdgeData,
     deleteNode,

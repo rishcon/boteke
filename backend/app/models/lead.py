@@ -23,3 +23,9 @@ class Lead(Base):
 
     bot: Mapped["Bot"] = relationship("Bot", back_populates="leads")
     form: Mapped["Form | None"] = relationship("Form")
+
+    @property
+    def answers(self) -> list[dict]:
+        source = self.answers_json or {}
+        answers = source.get("answers") if isinstance(source, dict) and isinstance(source.get("answers"), dict) else source
+        return [{"question": question, "answer": answer} for question, answer in dict(answers or {}).items()]

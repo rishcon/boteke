@@ -1,21 +1,25 @@
 import { Handle, Position } from '@xyflow/react'
 import { Box } from 'lucide-react'
 import { NODE_META } from './constants'
+import { useNodeMeta } from '../../i18n/useNodeMeta'
+import { useT } from '../../i18n/useT'
 
 export function FlowNode({ id, type, data, selected }) {
-  const meta = NODE_META[type] || NODE_META.text
+  const meta = useNodeMeta(type)
+  const t = useT()
   const Icon = meta.icon
 
   const preview = (() => {
     if (type === 'menu' || type === 'reply_keyboard')
-      return `${data.text || meta.label} · кнопок: ${data.button_count ?? ''}`
-    if (type === 'form')    return data.form_title || 'Выберите форму'
+      return `${data.text || meta.label} · ${t('кнопок', 'түйме')}: ${data.button_count ?? ''}`
+    if (type === 'start')   return data.welcome_text || '—'
+    if (type === 'form')    return data.form_title || t('Выберите форму', 'Форманы таңдаңыз')
     if (type === 'link')    return data.url
     if (type === 'photo' || type === 'file') return data.url
     if (type === 'card')    return [data.text, data.price].filter(Boolean).join(' · ')
-    if (type === 'delay')   return `${data.seconds || 0} сек.`
+    if (type === 'delay')   return `${data.seconds || 0} ${t('сек.', 'сек.')}`
     if (type === 'condition') return data.text
-    if (type === 'end')     return 'Сценарий завершится'
+    if (type === 'end')     return t('Сценарий завершится', 'Сценарий аяқталады')
     return data.text || meta.hint
   })()
 

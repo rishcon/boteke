@@ -19,6 +19,7 @@ class LeadOut(BaseModel):
     telegram_username: str | None
     telegram_first_name: str | None
     answers_json: dict
+    answers: list[dict] = []
     status: LeadStatus
     comment: str | None
     created_at: datetime
